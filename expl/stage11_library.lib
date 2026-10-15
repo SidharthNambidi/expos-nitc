@@ -1,0 +1,44 @@
+PUSH BP
+MOV BP,SP
+MOV R1,BP
+MOV R2,6
+SUB R1,R2
+MOV R1,[R1]          ; R1 = function code (BP-6)
+MOV R2,"Write"
+EQ R1,R2
+JZ R1,72              ; not a Write call -> jump to NOTWRITE block
+MOV R1,BP
+MOV R2,5
+SUB R1,R2
+MOV R2,[R1]           ; R2 = Arg1 = file descriptor (BP-5)
+MOV R1,BP
+MOV R3,4
+SUB R1,R3
+MOV R3,[R1]           ; R3 = Arg2 = word to write (BP-4)
+MOV R4,5
+PUSH R4               ; syscall number
+PUSH R2               ; arg1 - file descriptor
+PUSH R3               ; arg2 - word
+PUSH R0               ; dummy arg3 (ignored by Write)
+PUSH R0               ; space for return value
+INT 7
+POP R4                ; R4 = return value from Write
+POP R0                ; discard arg3
+POP R0                ; discard arg2
+POP R0                ; discard arg1
+POP R0                ; discard syscall number
+MOV R1,BP
+MOV R2,2
+SUB R1,R2
+MOV [R1],R4           ; store return value at BP-2
+MOV BP,[SP]
+POP R0
+RET
+MOV R1,BP
+MOV R2,2
+SUB R1,R2
+MOV R3,-1
+MOV [R1],R3           ; unsupported call -> return -1
+MOV BP,[SP]
+POP R0
+RET

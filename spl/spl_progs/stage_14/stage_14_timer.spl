@@ -1,0 +1,23 @@
+// Timer Interrupt Handler — Stage 14
+
+alias currentPID R0;
+alias process_table_entry R1;
+
+// Switch to kernel stack of currently running process
+currentPID = [SYSTEM_STATUS_TABLE + 1];
+process_table_entry = PROCESS_TABLE + currentPID * 16;
+SP = [process_table_entry + 11] * 512 - 1;
+
+// Save user context (registers, BP) to kernel stack
+backup;
+
+// Mark current process READY before handing off to the scheduler
+[process_table_entry + 4] = READY;
+
+// Hand off scheduling decision to Round Robin Scheduler module
+call MOD_5;
+
+// --- Execution resumes HERE only when control returns to THIS process later ---
+restore;
+SP = [PROCESS_TABLE + [SYSTEM_STATUS_TABLE+1]*16 + 13];
+ireturn;

@@ -1,0 +1,62 @@
+// Save user SP of the currently running process into its
+// Process Table entry (UPTR field, offset 13)
+[PROCESS_TABLE + ( [SYSTEM_STATUS_TABLE + 1] * 16) + 13] = SP;
+
+// Switch SP to the kernel stack of the current process
+// (UArea Page number * 512 - 1)
+SP = [PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 11] * 512 - 1;
+
+// Save the user register context (R0-R19, BP) onto the kernel stack
+backup;
+
+// Save PTBR, PTLR of current process into its Process
+// Table entry, and mark it READY (it's being preempted)
+
+[PROCESS_TABLE + ( [SYSTEM_STATUS_TABLE + 1] * 16) + 12] = SP % 512;   //KPTR (offset within page)
+[PROCESS_TABLE + ( [SYSTEM_STATUS_TABLE + 1] * 16) + 14] = PTBR;       //save PTBR
+[PROCESS_TABLE + ( [SYSTEM_STATUS_TABLE + 1] * 16) + 15] = PTLR;       //save PTLR
+
+[PROCESS_TABLE + ( [SYSTEM_STATUS_TABLE + 1] * 16) + 4] = READY;       //mark current process READY
+
+
+// Decide the new process to schedule - simple toggle
+// between PID 0 (idle) and PID 1 (init)
+
+if ([SYSTEM_STATUS_TABLE + 1] == 0) then
+    [SYSTEM_STATUS_TABLE + 1] = 1;   //if idle was running, switch to init
+else
+    [SYSTEM_STATUS_TABLE + 1] = 0;   //if init was running, switch to idle
+endif;
+
+// Restore SP, PTBR, PTLR of the newly selected process
+// from its Process Table entry
+
+SP = [PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 11] * 512 + [PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 12];
+PTBR = [PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 14];
+PTLR = [PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 15];
+
+// Check if the new process has never run before (CREATED state)
+// - if so, there is no saved context to restore.
+// Just set SP to its UPTR and jump straight to user mode.
+
+if ([PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 4] == CREATED) then
+
+    [PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 4] = RUNNING;   //mark it RUNNING now
+
+    SP = [PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 13];       //set SP to UPTR (top of user stack)
+
+    ireturn;   //go directly to user mode, no context to restore
+
+endif;
+
+// Otherwise, the new process was READY before (has a saved
+// context on its kernel stack) - restore it normally
+
+[PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 4] = RUNNING;   //mark new process RUNNING
+
+restore;   //restore its register context from kernel stack
+
+// Set SP back to its saved user stack pointer (UPTR)
+SP = [PROCESS_TABLE + ( [SYSTEM_STATUS_TABLE + 1] * 16) + 13];
+
+ireturn;

@@ -1,0 +1,27 @@
+// INT 10 handler — Stage 14
+
+alias currentPID R0;
+alias i R1;
+alias allDone R2;
+
+currentPID = [SYSTEM_STATUS_TABLE + 1];
+
+// Mark the exiting process TERMINATED
+[PROCESS_TABLE + currentPID*16 + 4] = TERMINATED;
+
+// Check whether every process except idle (PID 0) is TERMINATED
+allDone = 1;
+i = 1;
+while (i < 16) do
+    if ([PROCESS_TABLE + i*16 + 4] != TERMINATED) then
+        allDone = 0;
+    endif;
+    i = i + 1;
+endwhile;
+
+if (allDone == 1) then
+    halt;
+else
+    call MOD_5;
+    // no return here — this process is dead, control never comes back
+endif;

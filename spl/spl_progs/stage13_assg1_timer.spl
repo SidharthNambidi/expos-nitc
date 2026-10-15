@@ -1,0 +1,63 @@
+// ==================== TIMER INTERRUPT HANDLER ====================
+// Registers R16-R19 are kernel scratch registers - safe to use here.
+
+alias currentPID R0;
+alias scanIdx R1;
+alias entryState R2;
+alias found R3;
+
+// 1. Switch to kernel stack of current process, save user context
+[PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 13] = SP;           //save user SP to UPTR
+SP = [PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 11] * 512 - 1; //switch to kernel stack
+backup;   //save register context (R0-R19, BP) onto kernel stack
+
+// 2. Save KPTR, PTBR, PTLR of current process; mark it READY
+currentPID = [SYSTEM_STATUS_TABLE + 1];
+[PROCESS_TABLE + currentPID*16 + 12] = SP % 512;   //KPTR = offset within user area page
+[PROCESS_TABLE + currentPID*16 + 14] = PTBR;
+[PROCESS_TABLE + currentPID*16 + 15] = PTLR;
+[PROCESS_TABLE + currentPID*16 + 4]  = READY;
+
+// 3. Round-robin scan: walk forward from current PID, wrapping at 16,
+//    until a READY or CREATED entry is found
+scanIdx = currentPID;
+found = 0;
+
+while (found == 0) do
+    scanIdx = scanIdx + 1;
+    if (scanIdx == 16) then
+        scanIdx = 0;
+    endif;
+
+    entryState = [PROCESS_TABLE + scanIdx*16 + 4];
+
+    if (entryState == READY) then
+        found = 1;
+    endif;
+    if (entryState == CREATED) then
+        found = 1;
+    endif;
+endwhile;
+
+// scanIdx now holds newPID
+
+// 4. Restore SP, PTBR, PTLR from new process's Process Table entry
+SP = [PROCESS_TABLE + scanIdx*16 + 11] * 512 + [PROCESS_TABLE + scanIdx*16 + 12];
+PTBR = [PROCESS_TABLE + scanIdx*16 + 14];
+PTLR = [PROCESS_TABLE + scanIdx*16 + 15];
+
+// 5. Update System Status Table with new current PID
+[SYSTEM_STATUS_TABLE + 1] = scanIdx;
+
+// 6. If the new process has never run (CREATED), kick-start it directly
+if ([PROCESS_TABLE + scanIdx*16 + 4] == CREATED) then
+    [PROCESS_TABLE + scanIdx*16 + 4] = RUNNING;
+    SP = [PROCESS_TABLE + scanIdx*16 + 13];   //SP = UPTR (top of user stack)
+    ireturn;
+endif;
+
+// 7. Otherwise it was READY: restore saved context and resume it
+[PROCESS_TABLE + scanIdx*16 + 4] = RUNNING;
+restore;   //pop register context (R0-R19, BP) from kernel stack
+SP = [PROCESS_TABLE + scanIdx*16 + 13];   //switch back to user stack
+ireturn;

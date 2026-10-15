@@ -1,0 +1,78 @@
+// ==================== OS STARTUP CODE ====================
+
+// ---- Load Module 7 (Boot Module) from disk blocks 67,68 to memory pages 54,55 ----
+loadi(54,67);
+loadi(55,68);
+
+// ---- Load Idle process from disk blocks 11,12 to memory pages 69,70 ----
+loadi(69,11);
+loadi(70,12);
+
+// ---- Set up stack for calling Boot Module, using Idle's User Area Page (82) ----
+SP = 82*512 - 1;
+
+// ---- Call Boot Module (Module 7) ----
+call MOD_7;
+
+// ---- Execution resumes here after Boot Module returns ----
+
+// ---- Set up Page Table for Idle process (PID 0, PTBR = PAGE_TABLE_BASE) ----
+PTBR = PAGE_TABLE_BASE;
+PTLR = 10;
+
+//Library (unused by idle)
+[PTBR+0] = -1;
+[PTBR+1] = "0000";
+[PTBR+2] = -1;
+[PTBR+3] = "0000";
+
+//Heap (unused by idle)
+[PTBR+4] = -1;
+[PTBR+5] = "0000";
+[PTBR+6] = -1;
+[PTBR+7] = "0000";
+
+//Code (pages 69,70)
+[PTBR+8] = 69;
+[PTBR+9] = "0100";
+[PTBR+10] = 70;
+[PTBR+11] = "0100";
+[PTBR+12] = -1;
+[PTBR+13] = "0000";
+[PTBR+14] = -1;
+[PTBR+15] = "0000";
+
+//Stack (page 81)
+[PTBR+16] = 81;
+[PTBR+17] = "0110";
+[PTBR+18] = -1;
+[PTBR+19] = "0000";
+
+// ---- Initialise Idle's Process Table entry (PID 0, entry at PROCESS_TABLE+0) ----
+[PROCESS_TABLE + 1] = 0;                 //PID field
+[PROCESS_TABLE + 11] = 82;               //User Area Page number
+[PROCESS_TABLE + 13] = 8*512;            //UPTR = top of user stack (logical)
+[PROCESS_TABLE + 12] = 0;                //KPTR = 0 (kernel stack empty)
+[PROCESS_TABLE + 14] = PAGE_TABLE_BASE;  //PTBR
+[PROCESS_TABLE + 15] = 10;               //PTLR
+
+// ---- Idle is scheduled first: STATE = RUNNING ----
+[PROCESS_TABLE + 4] = RUNNING;
+
+// ---- Set current PID in System Status Table to 0 (idle) ----
+[SYSTEM_STATUS_TABLE + 1] = 0;
+
+// ---- Transfer Idle's entry point to top of its user stack ----
+[81*512] = [69*512 + 1];
+
+// ---- Set SP to logical address of top of user stack ----
+SP = 8*512;
+
+// ---- Switch to user mode, begin executing Idle ----
+ireturn;
+~
+~
+~
+~
+~
+~

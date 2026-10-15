@@ -1,0 +1,52 @@
+//====================================================
+// TIMER INTERRUPT HANDLER - Stage 12, Assignment 2
+//====================================================
+
+breakpoint;   // <-- BREAKPOINT 1: immediately on entering timer routine
+
+// Save user SP of the currently running process into its
+// Process Table entry (UPTR field, offset 13)
+[PROCESS_TABLE + ( [SYSTEM_STATUS_TABLE + 1] * 16) + 13] = SP;
+
+// Switch SP to the kernel stack of the current process
+SP = [PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 11] * 512 - 1;
+
+// Save the user register context onto the kernel stack
+backup;
+
+// Save PTBR, PTLR of current process; mark it READY
+[PROCESS_TABLE + ( [SYSTEM_STATUS_TABLE + 1] * 16) + 12] = SP % 512;
+[PROCESS_TABLE + ( [SYSTEM_STATUS_TABLE + 1] * 16) + 14] = PTBR;
+[PROCESS_TABLE + ( [SYSTEM_STATUS_TABLE + 1] * 16) + 15] = PTLR;
+[PROCESS_TABLE + ( [SYSTEM_STATUS_TABLE + 1] * 16) + 4] = READY;
+
+// Toggle between PID 0 (idle) and PID 1 (init)
+if ([SYSTEM_STATUS_TABLE + 1] == 0) then
+    [SYSTEM_STATUS_TABLE + 1] = 1;
+else
+    [SYSTEM_STATUS_TABLE + 1] = 0;
+endif;
+
+// Restore SP, PTBR, PTLR of the newly selected process
+SP = [PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 11] * 512 + [PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 12];
+PTBR = [PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 14];
+PTLR = [PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 15];
+
+// If new process was never run before (CREATED), no context to restore
+if ([PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 4] == CREATED) then
+
+    [PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 4] = RUNNING;
+    SP = [PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 13];
+
+    breakpoint;   // <-- BREAKPOINT 2 (CREATED path): just before returning to user mode
+    ireturn;
+
+endif;
+
+// Otherwise restore normally
+[PROCESS_TABLE + ([SYSTEM_STATUS_TABLE + 1] * 16) + 4] = RUNNING;
+restore;
+SP = [PROCESS_TABLE + ( [SYSTEM_STATUS_TABLE + 1] * 16) + 13];
+
+breakpoint;   // <-- BREAKPOINT 2 (normal path): just before returning to user mode
+ireturn;
