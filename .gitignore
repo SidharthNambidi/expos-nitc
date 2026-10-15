@@ -1,2 +1,5 @@
 .vim/
 .config/neofetch/
+.viminfo
+.gitconfig
+.bash_history
